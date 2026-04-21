@@ -1,0 +1,284 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  OWNER
+  USER
+}
+
+enum RecordStatus {
+  DRAFT
+  COMPLETED
+  NEEDS_REVIEW
+  REVIEWED
+  ARCHIVED
+}
+
+enum LearningMethod {
+  READING
+  VIDEO
+  PRACTICE
+  PROJECT
+  REVIEW
+  EXERCISE
+  OTHER
+}
+
+enum GoalType {
+  LONG_TERM
+  MID_TERM
+  SHORT_TERM
+  STAGE
+}
+
+enum GoalStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  PAUSED
+  CANCELLED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  DELAYED
+  PAUSED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ReviewStatus {
+  NOT_REVIEWED
+  REVIEWING
+  MASTERED
+}
+
+enum AiSummaryType {
+  RECORD_SUMMARY
+  DAILY_SUMMARY
+  WEEKLY_REVIEW
+  MONTHLY_REVIEW
+  NEXT_STEP_SUGGESTION
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  avatarUrl String?
+  role      UserRole @default(OWNER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  categories     StudyCategory[]
+  tags           Tag[]
+  records        StudyRecord[]
+  goals          StudyGoal[]
+  tasks          StudyTask[]
+  knowledgeCards KnowledgeCard[]
+  aiSummaries    AiSummary[]
+}
+
+model StudyCategory {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  color       String   @default("#2563eb")
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  records        StudyRecord[]
+  goals          StudyGoal[]
+  knowledgeCards KnowledgeCard[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  color     String   @default("#64748b")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recordTags StudyRecordTag[]
+  cardTags   KnowledgeCardTag[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model StudyRecord {
+  id              String         @id @default(cuid())
+  userId          String
+  categoryId      String?
+  goalId          String?
+  taskId          String?
+  title           String
+  content         String
+  learnedAt       DateTime
+  durationMinutes Int            @default(0)
+  learningMethod  LearningMethod @default(OTHER)
+  masteryLevel    Int            @default(1)
+  status          RecordStatus   @default(COMPLETED)
+  problems        String?
+  solutions       String?
+  takeaways       String?
+  nextPlan        String?
+  aiSummary       String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category       StudyCategory?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  goal           StudyGoal?       @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  task           StudyTask?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  tags           StudyRecordTag[]
+  knowledgeCards KnowledgeCard[]
+  aiSummaries    AiSummary[]
+
+  @@index([userId, learnedAt])
+  @@index([categoryId])
+  @@index([goalId])
+  @@index([taskId])
+}
+
+model StudyRecordTag {
+  recordId  String
+  tagId     String
+  createdAt DateTime @default(now())
+
+  record StudyRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  tag    Tag         @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([recordId, tagId])
+  @@index([tagId])
+}
+
+model StudyGoal {
+  id          String     @id @default(cuid())
+  userId      String
+  categoryId  String?
+  title       String
+  description String?
+  goalType    GoalType   @default(SHORT_TERM)
+  status      GoalStatus @default(IN_PROGRESS)
+  priority    Priority   @default(MEDIUM)
+  startDate   DateTime?
+  endDate     DateTime?
+  progress    Int        @default(0)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category StudyCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tasks    StudyTask[]
+  records  StudyRecord[]
+
+  @@index([userId, status])
+  @@index([categoryId])
+}
+
+model StudyTask {
+  id               String     @id @default(cuid())
+  userId           String
+  goalId           String?
+  title            String
+  description      String?
+  status           TaskStatus @default(TODO)
+  priority         Priority   @default(MEDIUM)
+  dueDate          DateTime?
+  estimatedMinutes Int?
+  actualMinutes    Int        @default(0)
+  completedAt      DateTime?
+  sortOrder        Int        @default(0)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal    StudyGoal?    @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  records StudyRecord[]
+
+  @@index([userId, status])
+  @@index([goalId])
+}
+
+model KnowledgeCard {
+  id             String       @id @default(cuid())
+  userId         String
+  categoryId     String?
+  sourceRecordId String?
+  title          String
+  summary        String?
+  content        String
+  example        String?
+  useCase        String?
+  masteryLevel   Int          @default(1)
+  reviewStatus   ReviewStatus @default(NOT_REVIEWED)
+  nextReviewAt   DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category     StudyCategory?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  sourceRecord StudyRecord?       @relation(fields: [sourceRecordId], references: [id], onDelete: SetNull)
+  tags         KnowledgeCardTag[]
+
+  @@index([userId])
+  @@index([categoryId])
+  @@index([sourceRecordId])
+}
+
+model KnowledgeCardTag {
+  cardId    String
+  tagId     String
+  createdAt DateTime @default(now())
+
+  card KnowledgeCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  tag  Tag           @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, tagId])
+  @@index([tagId])
+}
+
+model AiSummary {
+  id            String        @id @default(cuid())
+  userId        String
+  recordId      String?
+  type          AiSummaryType
+  title         String
+  content       String
+  sourceType    String?
+  sourceId      String?
+  periodStart   DateTime?
+  periodEnd     DateTime?
+  model         String?
+  promptVersion String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  record StudyRecord? @relation(fields: [recordId], references: [id], onDelete: SetNull)
+
+  @@index([userId, type])
+  @@index([recordId])
+  @@index([periodStart, periodEnd])
+}
